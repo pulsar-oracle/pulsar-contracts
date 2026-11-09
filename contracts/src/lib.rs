@@ -1,5 +1,5 @@
 #![no_std]
-use soroban_sdk::{contract, contractimpl, Address, Env, Symbol, Vec};
+use soroban_sdk::{contract, contractimpl, symbol_short, Address, Env, Symbol, Vec};
 
 mod admin;
 mod aggregator;
@@ -71,6 +71,13 @@ impl PulsarOracle {
             let aggregated = aggregator::aggregate(&env, &pending);
             aggregator::store_feed(&env, &feed_id, aggregated, pending.len());
             env.storage().temporary().remove(&feed_id);
+
+            // Let indexers and off-chain consumers watch for new values
+            // without polling `get`.
+            env.events().publish(
+                (symbol_short!("updated"), feed_id),
+                (aggregated, pending.len()),
+            );
         }
     }
 
@@ -89,8 +96,8 @@ impl PulsarOracle {
 mod tests {
     use super::*;
     use soroban_sdk::symbol_short;
-    use soroban_sdk::testutils::{Address as _, Ledger};
-    use soroban_sdk::Env;
+    use soroban_sdk::testutils::{Address as _, Events, Ledger};
+    use soroban_sdk::{Env, IntoVal};
 
     #[test]
     fn test_register_and_submit() {
@@ -115,6 +122,31 @@ mod tests {
 
         let result = client.get(&feed_id).expect("feed should exist");
         assert_eq!(result.value, 1_050_000); // median
+    }
+
+    #[test]
+    fn test_aggregation_emits_updated_event() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        let admin = Address::generate(&env);
+        client.initialize(&admin);
+
+        let feed_id = symbol_short!("XLM_USD");
+        client.register_feed(&feed_id);
+
+        client.submit(&Address::generate(&env), &feed_id, &1_050_000);
+        client.submit(&Address::generate(&env), &feed_id, &1_060_000);
+        client.submit(&Address::generate(&env), &feed_id, &1_040_000);
+
+        let (emitter, topics, data) = env.events().all().last().expect("event emitted");
+        assert_eq!(emitter, contract_id);
+        assert_eq!(topics, (symbol_short!("updated"), feed_id).into_val(&env));
+        let (value, submissions): (i128, u32) = data.into_val(&env);
+        assert_eq!(value, 1_050_000);
+        assert_eq!(submissions, 3);
     }
 
     #[test]
