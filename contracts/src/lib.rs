@@ -4,6 +4,7 @@ use soroban_sdk::{contract, contractimpl, symbol_short, Address, Env, Symbol, Ve
 mod admin;
 mod aggregator;
 mod feeds;
+mod ttl;
 mod types;
 
 use types::{DataFeed, Submission};
@@ -16,18 +17,23 @@ impl PulsarOracle {
     /// Set the contract admin. Can only be called once.
     pub fn initialize(env: Env, admin: Address) {
         admin::initialize(&env, admin);
+        ttl::extend_instance(&env);
     }
 
     /// Register a new feed (admin only)
     pub fn register_feed(env: Env, feed_id: Symbol) {
         admin::require_admin(&env);
         feeds::register_feed(&env, feed_id);
+        ttl::extend_instance(&env);
     }
 
     /// Submit a data point for a feed (feeder nodes call this)
     pub fn submit(env: Env, feeder: Address, feed_id: Symbol, value: i128) {
         feeder.require_auth();
         assert!(feeds::is_registered(&env, &feed_id), "feed not registered");
+        // Feeders call this continuously, so it's what keeps the admin and
+        // feed registry from being archived.
+        ttl::extend_instance(&env);
         let now = env.ledger().timestamp();
         let submission = Submission {
             feeder,
@@ -64,10 +70,13 @@ impl PulsarOracle {
             Some(i) => pending.set(i, submission),
             None => pending.push_back(submission),
         }
-        env.storage().temporary().set(&feed_id, &pending);
 
-        // Aggregate once we have enough submissions
-        if pending.len() >= 3 {
+        // Aggregate once we have enough submissions; otherwise keep the
+        // round pending long enough for the remaining feeders to arrive.
+        if pending.len() < 3 {
+            env.storage().temporary().set(&feed_id, &pending);
+            ttl::extend_pending(&env, &feed_id);
+        } else {
             let aggregated = aggregator::aggregate(&env, &pending);
             aggregator::store_feed(&env, &feed_id, aggregated, pending.len());
             env.storage().temporary().remove(&feed_id);
@@ -147,6 +156,71 @@ mod tests {
         let (value, submissions): (i128, u32) = data.into_val(&env);
         assert_eq!(value, 1_050_000);
         assert_eq!(submissions, 3);
+    }
+
+    #[test]
+    fn test_storage_ttls_are_extended() {
+        use soroban_sdk::testutils::storage::{Instance as _, Persistent as _, Temporary as _};
+
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        client.initialize(&Address::generate(&env));
+        let feed_id = symbol_short!("XLM_USD");
+        client.register_feed(&feed_id);
+
+        client.submit(&Address::generate(&env), &feed_id, &1_000_000);
+        env.as_contract(&contract_id, || {
+            assert_eq!(
+                env.storage().temporary().get_ttl(&feed_id),
+                ttl::PENDING_TTL
+            );
+        });
+
+        client.submit(&Address::generate(&env), &feed_id, &1_010_000);
+        client.submit(&Address::generate(&env), &feed_id, &1_020_000);
+        env.as_contract(&contract_id, || {
+            assert_eq!(
+                env.storage().persistent().get_ttl(&feed_id),
+                ttl::FEED_BUMP_AMOUNT
+            );
+            assert_eq!(
+                env.storage().instance().get_ttl(),
+                ttl::INSTANCE_BUMP_AMOUNT
+            );
+        });
+    }
+
+    #[test]
+    fn test_pending_round_survives_past_min_temp_ttl() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        client.initialize(&Address::generate(&env));
+        let feed_id = symbol_short!("XLM_USD");
+        client.register_feed(&feed_id);
+
+        // Feeders arrive ~2 minutes apart: still inside the 300 s freshness
+        // window, but well past the 16-ledger default temporary TTL.
+        let advance = |secs: u64| {
+            env.ledger().with_mut(|l| {
+                l.timestamp += secs;
+                l.sequence_number += (secs / 5) as u32;
+            });
+        };
+        client.submit(&Address::generate(&env), &feed_id, &1_000_000);
+        advance(120);
+        client.submit(&Address::generate(&env), &feed_id, &1_010_000);
+        advance(120);
+        client.submit(&Address::generate(&env), &feed_id, &1_020_000);
+
+        let result = client.get(&feed_id).expect("round should aggregate");
+        assert_eq!(result.submissions, 3);
+        assert_eq!(result.value, 1_010_000);
     }
 
     #[test]

@@ -30,6 +30,7 @@ pub fn store_feed(env: &Env, feed_id: &Symbol, value: i128, submissions: u32) {
         submissions,
     };
     env.storage().persistent().set(feed_id, &feed);
+    crate::ttl::extend_feed(env, feed_id);
 }
 
 /// Read the latest aggregated value for a feed
