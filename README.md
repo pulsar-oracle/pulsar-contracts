@@ -86,18 +86,25 @@ This design ensures no single entity controls the data, and any manipulation req
 
 ## Project Structure
 
+This repository contains the on-chain Soroban contracts. The rest of Pulsar lives in sibling repositories:
+
+| Repository | Contents |
+|------------|----------|
+| **pulsar-contracts** (this repo) | Soroban aggregator contract (Rust) |
+| [pulsar-feeder](https://github.com/pulsar-oracle/pulsar-feeder) | Off-chain feeder node (TypeScript) |
+| [pulsar-website](https://github.com/pulsar-oracle/pulsar-website) | Landing page |
+
 ```
-pulsar/
-├── contracts/              # Soroban smart contracts (Rust)
+pulsar-contracts/
+├── Cargo.toml              # Cargo workspace
+├── contracts/              # Aggregator contract crate
 │   ├── Cargo.toml
 │   └── src/
-│       └── lib.rs          # Aggregator contract
-├── feeder/                 # Off-chain feeder node (TypeScript)
-│   ├── package.json
-│   └── src/
-│       ├── index.ts        # Entry point
-│       ├── adapters/       # Data source adapters (price APIs, etc.)
-│       └── submitter.ts    # Stellar transaction builder & submitter
+│       ├── lib.rs          # Contract entry points
+│       ├── admin.rs
+│       ├── aggregator.rs
+│       ├── feeds.rs
+│       └── types.rs
 ├── CONTRIBUTING.md
 ├── LICENSE
 └── README.md
@@ -111,7 +118,6 @@ pulsar/
 
 - [Rust](https://rustup.rs/) (stable) with `wasm32-unknown-unknown` target
 - [Stellar CLI](https://developers.stellar.org/docs/tools/developer-tools/cli/stellar-cli)
-- Node.js 20+
 - A Stellar account with XLM (for contract deployment)
 
 ```bash
@@ -122,21 +128,18 @@ rustup target add wasm32-unknown-unknown
 ### Install
 
 ```bash
-git clone https://github.com/your-org/pulsar.git
-cd pulsar
+git clone https://github.com/pulsar-oracle/pulsar-contracts.git
+cd pulsar-contracts
 
-# Build contracts
-cd contracts && cargo build --target wasm32-unknown-unknown --release
-
-# Install feeder dependencies
-cd ../feeder && npm install
+cargo test
+cargo build --target wasm32-unknown-unknown --release
 ```
 
 ### Deploy the Aggregator Contract (Testnet)
 
 ```bash
 stellar contract deploy \
-  --wasm contracts/target/wasm32-unknown-unknown/release/pulsar_contracts.wasm \
+  --wasm target/wasm32-unknown-unknown/release/pulsar_contracts.wasm \
   --network testnet \
   --source YOUR_SECRET_KEY
 ```
@@ -161,26 +164,11 @@ impl YourContract {
 }
 ```
 
-### Configuring a Feeder Node
-
-```bash
-cp feeder/.env.example feeder/.env
-# Edit .env with your Stellar secret key and RPC endpoint
-npm run start
-```
-
 ---
 
 ## Running a Feeder Node
 
-Anyone can run a feeder node and contribute data to Pulsar. The more operators, the more decentralized and reliable the network.
-
-1. Clone the repo and install feeder dependencies
-2. Configure your `.env` with a funded Stellar keypair
-3. Choose which feeds to serve (see `feeder/src/adapters/`)
-4. Start the node: `npm run start`
-
-Feeder nodes submit data every 60 seconds by default (configurable).
+Anyone can run a feeder node and contribute data to Pulsar. The feeder lives in its own repository — see [pulsar-feeder](https://github.com/pulsar-oracle/pulsar-feeder) for setup instructions.
 
 ---
 
@@ -192,7 +180,7 @@ Feeder nodes submit data every 60 seconds by default (configurable).
 | `BTC_USD` | BTC/USD spot price | Aggregated from CEXs |
 | `ETH_USD` | ETH/USD spot price | Aggregated from CEXs |
 
-New feeds can be added by implementing a `FeedAdapter` — see [CONTRIBUTING.md](./CONTRIBUTING.md).
+New feeds can be added by implementing a `FeedAdapter` in [pulsar-feeder](https://github.com/pulsar-oracle/pulsar-feeder).
 
 ---
 

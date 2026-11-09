@@ -1,4 +1,4 @@
-# Contributing to Pulsar
+# Contributing to Pulsar Contracts
 
 Thank you for your interest in contributing!
 
@@ -11,15 +11,16 @@ Thank you for your interest in contributing!
 
 ## Areas to Contribute
 
-- New data feed adapters in `feeder/`
 - On-chain aggregation logic in `contracts/`
+- Feeder registration, staking and slashing contracts
 - Tests and documentation
 - Bug fixes and performance improvements
 
+Working on the off-chain feeder node instead? See [pulsar-feeder](https://github.com/pulsar-oracle/pulsar-feeder).
+
 ## Code Style
 
-- Rust: run `cargo fmt` and `cargo clippy` before committing
-- TypeScript: run `npm run lint` before committing
+- Run `cargo fmt` and `cargo clippy -- -D warnings` before committing
 
 ## Issues
 
