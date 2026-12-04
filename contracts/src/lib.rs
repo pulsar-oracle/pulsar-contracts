@@ -3,6 +3,7 @@ use soroban_sdk::{contract, contractimpl, symbol_short, Address, Env, Symbol, Ve
 
 mod admin;
 mod aggregator;
+mod feeders;
 mod feeds;
 mod ttl;
 mod types;
@@ -27,10 +28,40 @@ impl PulsarOracle {
         ttl::extend_instance(&env);
     }
 
-    /// Submit a data point for a feed (feeder nodes call this)
+    /// Authorize a feeder node to submit data (admin only)
+    pub fn add_feeder(env: Env, feeder: Address) {
+        admin::require_admin(&env);
+        if feeders::add_feeder(&env, feeder.clone()) {
+            env.events()
+                .publish((symbol_short!("feeder"), symbol_short!("added")), feeder);
+        }
+        ttl::extend_instance(&env);
+    }
+
+    /// Revoke a feeder node (admin only). Its pending submissions are
+    /// discarded on the next submit to each feed.
+    pub fn remove_feeder(env: Env, feeder: Address) {
+        admin::require_admin(&env);
+        if feeders::remove_feeder(&env, &feeder) {
+            env.events()
+                .publish((symbol_short!("feeder"), symbol_short!("removed")), feeder);
+        }
+        ttl::extend_instance(&env);
+    }
+
+    /// List all authorized feeders
+    pub fn list_feeders(env: Env) -> Vec<Address> {
+        feeders::list_feeders(&env)
+    }
+
+    /// Submit a data point for a feed (authorized feeder nodes only)
     pub fn submit(env: Env, feeder: Address, feed_id: Symbol, value: i128) {
         feeder.require_auth();
         assert!(feeds::is_registered(&env, &feed_id), "feed not registered");
+        // Only admin-approved feeders count toward a round. Without this,
+        // anyone could generate three addresses and set the median alone.
+        let authorized = feeders::list_feeders(&env);
+        assert!(authorized.contains(&feeder), "feeder not authorized");
         // Feeders call this continuously, so it's what keeps the admin and
         // feed registry from being archived.
         ttl::extend_instance(&env);
@@ -48,10 +79,11 @@ impl PulsarOracle {
 
         // Drop stale pending submissions before considering this one, so a
         // feed that goes quiet for a while can't have old data mixed into
-        // the next aggregation once it resumes.
+        // the next aggregation once it resumes. Submissions from feeders
+        // revoked since they submitted are dropped too.
         let mut pending: Vec<Submission> = Vec::new(&env);
         for s in stored.iter() {
-            if aggregator::is_fresh(s.timestamp, now) {
+            if aggregator::is_fresh(s.timestamp, now) && authorized.contains(&s.feeder) {
                 pending.push_back(s);
             }
         }
@@ -108,6 +140,13 @@ mod tests {
     use soroban_sdk::testutils::{Address as _, Events, Ledger};
     use soroban_sdk::{Env, IntoVal};
 
+    /// Generate a feeder address and authorize it on the contract.
+    fn new_feeder(env: &Env, client: &PulsarOracleClient) -> Address {
+        let feeder = Address::generate(env);
+        client.add_feeder(&feeder);
+        feeder
+    }
+
     #[test]
     fn test_register_and_submit() {
         let env = Env::default();
@@ -121,9 +160,9 @@ mod tests {
         let feed_id = symbol_short!("XLM_USD");
         client.register_feed(&feed_id);
 
-        let f1 = Address::generate(&env);
-        let f2 = Address::generate(&env);
-        let f3 = Address::generate(&env);
+        let f1 = new_feeder(&env, &client);
+        let f2 = new_feeder(&env, &client);
+        let f3 = new_feeder(&env, &client);
 
         client.submit(&f1, &feed_id, &1_050_000);
         client.submit(&f2, &feed_id, &1_060_000);
@@ -146,9 +185,9 @@ mod tests {
         let feed_id = symbol_short!("XLM_USD");
         client.register_feed(&feed_id);
 
-        client.submit(&Address::generate(&env), &feed_id, &1_050_000);
-        client.submit(&Address::generate(&env), &feed_id, &1_060_000);
-        client.submit(&Address::generate(&env), &feed_id, &1_040_000);
+        client.submit(&new_feeder(&env, &client), &feed_id, &1_050_000);
+        client.submit(&new_feeder(&env, &client), &feed_id, &1_060_000);
+        client.submit(&new_feeder(&env, &client), &feed_id, &1_040_000);
 
         let (emitter, topics, data) = env.events().all().last().expect("event emitted");
         assert_eq!(emitter, contract_id);
@@ -171,7 +210,7 @@ mod tests {
         let feed_id = symbol_short!("XLM_USD");
         client.register_feed(&feed_id);
 
-        client.submit(&Address::generate(&env), &feed_id, &1_000_000);
+        client.submit(&new_feeder(&env, &client), &feed_id, &1_000_000);
         env.as_contract(&contract_id, || {
             assert_eq!(
                 env.storage().temporary().get_ttl(&feed_id),
@@ -179,8 +218,8 @@ mod tests {
             );
         });
 
-        client.submit(&Address::generate(&env), &feed_id, &1_010_000);
-        client.submit(&Address::generate(&env), &feed_id, &1_020_000);
+        client.submit(&new_feeder(&env, &client), &feed_id, &1_010_000);
+        client.submit(&new_feeder(&env, &client), &feed_id, &1_020_000);
         env.as_contract(&contract_id, || {
             assert_eq!(
                 env.storage().persistent().get_ttl(&feed_id),
@@ -203,6 +242,9 @@ mod tests {
         client.initialize(&Address::generate(&env));
         let feed_id = symbol_short!("XLM_USD");
         client.register_feed(&feed_id);
+        let f1 = new_feeder(&env, &client);
+        let f2 = new_feeder(&env, &client);
+        let f3 = new_feeder(&env, &client);
 
         // Feeders arrive ~2 minutes apart: still inside the 300 s freshness
         // window, but well past the 16-ledger default temporary TTL.
@@ -212,11 +254,11 @@ mod tests {
                 l.sequence_number += (secs / 5) as u32;
             });
         };
-        client.submit(&Address::generate(&env), &feed_id, &1_000_000);
+        client.submit(&f1, &feed_id, &1_000_000);
         advance(120);
-        client.submit(&Address::generate(&env), &feed_id, &1_010_000);
+        client.submit(&f2, &feed_id, &1_010_000);
         advance(120);
-        client.submit(&Address::generate(&env), &feed_id, &1_020_000);
+        client.submit(&f3, &feed_id, &1_020_000);
 
         let result = client.get(&feed_id).expect("round should aggregate");
         assert_eq!(result.submissions, 3);
@@ -236,7 +278,7 @@ mod tests {
         let feed_id = symbol_short!("XLM_USD");
         client.register_feed(&feed_id);
 
-        let attacker = Address::generate(&env);
+        let attacker = new_feeder(&env, &client);
 
         // Same feeder submitting repeatedly should only ever occupy one
         // pending slot, so it never reaches the aggregation threshold.
@@ -247,8 +289,8 @@ mod tests {
 
         // Two honest feeders join; aggregation now uses the attacker's
         // latest (replaced) value plus the two honest ones.
-        let f2 = Address::generate(&env);
-        let f3 = Address::generate(&env);
+        let f2 = new_feeder(&env, &client);
+        let f3 = new_feeder(&env, &client);
         client.submit(&f2, &feed_id, &2_900_000);
         client.submit(&f3, &feed_id, &3_100_000);
 
@@ -271,15 +313,15 @@ mod tests {
 
         // f1 submits a wildly-off value at t=0, then the feed goes quiet
         // for longer than the 5-minute freshness window.
-        let f1 = Address::generate(&env);
+        let f1 = new_feeder(&env, &client);
         client.submit(&f1, &feed_id, &9_999_999);
         env.ledger().set_timestamp(400);
 
         // f2, f3, f4 submit once the feed resumes; f1's stale entry should
         // be dropped rather than counted toward the threshold or median.
-        let f2 = Address::generate(&env);
-        let f3 = Address::generate(&env);
-        let f4 = Address::generate(&env);
+        let f2 = new_feeder(&env, &client);
+        let f3 = new_feeder(&env, &client);
+        let f4 = new_feeder(&env, &client);
         client.submit(&f2, &feed_id, &1_000_000);
         assert!(client.get(&feed_id).is_none()); // f1's stale entry was dropped, not counted
         client.submit(&f3, &feed_id, &1_010_000);
@@ -287,6 +329,87 @@ mod tests {
 
         let result = client.get(&feed_id).expect("feed should exist");
         assert_eq!(result.value, 1_010_000); // median of 1_000_000/1_010_000/1_020_000, excludes f1
+    }
+
+    #[test]
+    #[should_panic(expected = "feeder not authorized")]
+    fn test_unauthorized_feeder_is_rejected() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        client.initialize(&Address::generate(&env));
+        let feed_id = symbol_short!("XLM_USD");
+        client.register_feed(&feed_id);
+
+        client.submit(&Address::generate(&env), &feed_id, &1_000_000);
+    }
+
+    #[test]
+    fn test_add_feeder_requires_admin_auth() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        let admin = Address::generate(&env);
+        client.initialize(&admin);
+
+        let feeder = Address::generate(&env);
+        client.add_feeder(&feeder);
+        let auths = env.auths();
+        assert_eq!(auths.len(), 1);
+        assert_eq!(auths[0].0, admin);
+    }
+
+    #[test]
+    fn test_add_and_remove_feeder() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        client.initialize(&Address::generate(&env));
+        let f1 = new_feeder(&env, &client);
+        let f2 = new_feeder(&env, &client);
+        client.add_feeder(&f1); // adding twice is a no-op
+        assert_eq!(client.list_feeders().len(), 2);
+
+        client.remove_feeder(&f1);
+        client.remove_feeder(&f1); // removing twice is a no-op
+        let feeders = client.list_feeders();
+        assert_eq!(feeders.len(), 1);
+        assert_eq!(feeders.get_unchecked(0), f2);
+    }
+
+    #[test]
+    fn test_removed_feeder_pending_submission_is_dropped() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        client.initialize(&Address::generate(&env));
+        let feed_id = symbol_short!("XLM_USD");
+        client.register_feed(&feed_id);
+
+        let bad = new_feeder(&env, &client);
+        let f2 = new_feeder(&env, &client);
+        let f3 = new_feeder(&env, &client);
+        let f4 = new_feeder(&env, &client);
+
+        client.submit(&bad, &feed_id, &9_999_999);
+        client.submit(&f2, &feed_id, &1_000_000);
+        client.remove_feeder(&bad);
+
+        // The revoked feeder's value no longer counts toward the round.
+        client.submit(&f3, &feed_id, &1_010_000);
+        assert!(client.get(&feed_id).is_none());
+
+        client.submit(&f4, &feed_id, &1_020_000);
+        let result = client.get(&feed_id).expect("feed should exist");
+        assert_eq!(result.value, 1_010_000); // excludes the revoked 9_999_999
     }
 
     #[test]

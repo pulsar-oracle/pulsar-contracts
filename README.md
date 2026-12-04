@@ -144,6 +144,25 @@ stellar contract deploy \
   --source YOUR_SECRET_KEY
 ```
 
+### Configure Feeds and Feeders
+
+Only feeders approved by the admin can submit data. After deploying, set the admin, register the feeds you want to serve, and add each feeder node's address:
+
+```bash
+CONTRACT_ID=C...   # printed by `stellar contract deploy`
+
+stellar contract invoke --id $CONTRACT_ID --network testnet --source ADMIN_SECRET_KEY \
+  -- initialize --admin ADMIN_ADDRESS
+
+stellar contract invoke --id $CONTRACT_ID --network testnet --source ADMIN_SECRET_KEY \
+  -- register_feed --feed_id XLM_USD
+
+stellar contract invoke --id $CONTRACT_ID --network testnet --source ADMIN_SECRET_KEY \
+  -- add_feeder --feeder FEEDER_ADDRESS
+```
+
+`remove_feeder` revokes a feeder; any submission it left in an open round is discarded. A feed aggregates once three distinct authorized feeders have submitted within 5 minutes.
+
 ---
 
 ## Usage
@@ -168,7 +187,7 @@ impl YourContract {
 
 ## Running a Feeder Node
 
-Anyone can run a feeder node and contribute data to Pulsar. The feeder lives in its own repository — see [pulsar-feeder](https://github.com/pulsar-oracle/pulsar-feeder) for setup instructions.
+Feeder nodes submit data to the contract once the admin has authorized their address with `add_feeder`. The feeder lives in its own repository — see [pulsar-feeder](https://github.com/pulsar-oracle/pulsar-feeder) for setup instructions.
 
 ---
 
@@ -188,7 +207,8 @@ New feeds can be added by implementing a `FeedAdapter` in [pulsar-feeder](https:
 
 - [ ] Aggregator contract v1 (median aggregation)
 - [ ] Feeder node with CEX price adapters
-- [ ] Feeder registration & staking contract
+- [x] Feeder registration (admin-managed allowlist)
+- [ ] Feeder staking contract
 - [ ] Slashing for malicious/stale data submissions
 - [ ] Web dashboard for feed monitoring
 - [ ] Additional feed types (sports, weather, random numbers)
