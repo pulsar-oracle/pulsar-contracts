@@ -17,12 +17,20 @@ pub const INSTANCE_LIFETIME_THRESHOLD: u32 = INSTANCE_BUMP_AMOUNT - DAY_IN_LEDGE
 pub const FEED_BUMP_AMOUNT: u32 = 30 * DAY_IN_LEDGERS;
 pub const FEED_LIFETIME_THRESHOLD: u32 = FEED_BUMP_AMOUNT - DAY_IN_LEDGERS;
 
-/// Pending submissions (temporary storage) must outlive the 300 s
-/// freshness window in `aggregator::is_fresh`. The network minimum for
-/// temporary entries is only 16 ledgers (~80 s), so without this a round
-/// can silently expire before enough feeders have submitted. 120 ledgers
-/// is ~10 minutes, twice the freshness window.
+/// Pending submissions (temporary storage) must outlive the freshness
+/// window (`Config::max_age`). The network minimum for temporary entries is
+/// only 16 ledgers (~80 s), so without this a round can silently expire
+/// before enough feeders have submitted. Rounds are kept for twice the
+/// window, and never less than 120 ledgers (~10 minutes).
 pub const PENDING_TTL: u32 = 120;
+
+const SECONDS_PER_LEDGER: u64 = 5;
+
+/// Ledgers to keep a pending round for a given freshness window.
+pub fn pending_ttl(max_age: u64) -> u32 {
+    let ledgers = (max_age * 2).div_ceil(SECONDS_PER_LEDGER);
+    PENDING_TTL.max(ledgers as u32)
+}
 
 pub fn extend_instance(env: &Env) {
     env.storage()
@@ -36,8 +44,7 @@ pub fn extend_feed(env: &Env, feed_id: &Symbol) {
         .extend_ttl(feed_id, FEED_LIFETIME_THRESHOLD, FEED_BUMP_AMOUNT);
 }
 
-pub fn extend_pending(env: &Env, feed_id: &Symbol) {
-    env.storage()
-        .temporary()
-        .extend_ttl(feed_id, PENDING_TTL, PENDING_TTL);
+pub fn extend_pending(env: &Env, feed_id: &Symbol, max_age: u64) {
+    let ttl = pending_ttl(max_age);
+    env.storage().temporary().extend_ttl(feed_id, ttl, ttl);
 }

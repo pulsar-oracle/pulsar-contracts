@@ -161,7 +161,16 @@ stellar contract invoke --id $CONTRACT_ID --network testnet --source ADMIN_SECRE
   -- add_feeder --feeder FEEDER_ADDRESS
 ```
 
-`remove_feeder` revokes a feeder; any submission it left in an open round is discarded. `set_admin --new_admin ADDRESS` hands over admin rights and must be signed by both the current and the new admin. A feed aggregates once three distinct authorized feeders have submitted within 5 minutes.
+`remove_feeder` revokes a feeder; any submission it left in an open round is discarded. `set_admin --new_admin ADDRESS` hands over admin rights and must be signed by both the current and the new admin.
+
+By default a feed aggregates once 3 distinct authorized feeders have submitted within 300 seconds. The admin can change both:
+
+```bash
+stellar contract invoke --id $CONTRACT_ID --network testnet --source ADMIN_SECRET_KEY \
+  -- set_config --min_submissions 5 --max_age 120
+```
+
+`max_age` must be between 1 and 86,400 seconds. Read the current values with `config`.
 
 ---
 

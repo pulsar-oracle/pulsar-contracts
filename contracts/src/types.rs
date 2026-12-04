@@ -9,6 +9,16 @@ pub struct Submission {
     pub timestamp: u64,
 }
 
+/// Aggregation parameters, set by the admin
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Config {
+    /// Distinct authorized feeders needed to close a round
+    pub min_submissions: u32,
+    /// Seconds a pending submission stays eligible for its round
+    pub max_age: u64,
+}
+
 /// The aggregated feed value stored on-chain
 #[contracttype]
 pub struct DataFeed {
