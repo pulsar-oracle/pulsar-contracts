@@ -179,18 +179,23 @@ stellar contract invoke --id $CONTRACT_ID --network testnet --source ADMIN_SECRE
 ### Reading a Feed in Your Soroban Contract
 
 ```rust
-use soroban_sdk::{contract, contractimpl, Address, Env};
+use soroban_sdk::{contract, contractimpl, symbol_short, Address, Env};
 
 #[contractimpl]
 impl YourContract {
     pub fn get_xlm_price(env: Env, pulsar_contract: Address) -> i128 {
         let feed_id = symbol_short!("XLM_USD");
         let client = pulsar_contracts::Client::new(&env, &pulsar_contract);
-        let feed = client.get(&feed_id).expect("feed not found");
-        feed.value
+        // Refuse prices older than 5 minutes rather than acting on stale data.
+        let feed = client
+            .get_no_older_than(&feed_id, &300)
+            .expect("price missing or stale");
+        feed.value // scaled by 1_000_000 (e.g. 1_050_000 = $1.05)
     }
 }
 ```
+
+`get(feed_id)` returns the latest value regardless of age; check its `timestamp` yourself if you use it.
 
 ---
 

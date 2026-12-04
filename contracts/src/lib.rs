@@ -165,9 +165,23 @@ impl PulsarOracle {
         }
     }
 
-    /// Read the latest value for a feed
+    /// Read the latest value for a feed, however old it is. Check
+    /// `timestamp` before relying on it, or use `get_no_older_than`.
     pub fn get(env: Env, feed_id: Symbol) -> Option<DataFeed> {
         aggregator::read_feed(&env, &feed_id)
+    }
+
+    /// Read the latest value for a feed only if it was aggregated within the
+    /// last `max_age` seconds. Returns `None` if the feed has no value yet or
+    /// its value is older, so consumers can't silently act on a stale price
+    /// when feeders stop submitting.
+    pub fn get_no_older_than(env: Env, feed_id: Symbol, max_age: u64) -> Option<DataFeed> {
+        let feed = aggregator::read_feed(&env, &feed_id)?;
+        if aggregator::is_fresh(feed.timestamp, env.ledger().timestamp(), max_age) {
+            Some(feed)
+        } else {
+            None
+        }
     }
 
     /// List all registered feed IDs
@@ -588,6 +602,36 @@ mod tests {
 
         client.initialize(&Address::generate(&env));
         client.set_config(&3, &(config::MAX_MAX_AGE + 1));
+    }
+
+    #[test]
+    fn test_get_no_older_than_rejects_stale_values() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        client.initialize(&Address::generate(&env));
+        let feed_id = symbol_short!("XLM_USD");
+        client.register_feed(&feed_id);
+
+        // No value yet.
+        assert!(client.get_no_older_than(&feed_id, &60).is_none());
+
+        env.ledger().set_timestamp(1_000);
+        client.submit(&new_feeder(&env, &client), &feed_id, &1_000_000);
+        client.submit(&new_feeder(&env, &client), &feed_id, &1_010_000);
+        client.submit(&new_feeder(&env, &client), &feed_id, &1_020_000);
+
+        // Exactly at the limit still counts as fresh.
+        env.ledger().set_timestamp(1_060);
+        let feed = client.get_no_older_than(&feed_id, &60).expect("fresh");
+        assert_eq!(feed.value, 1_010_000);
+
+        // One second later it's stale, though `get` still returns it.
+        env.ledger().set_timestamp(1_061);
+        assert!(client.get_no_older_than(&feed_id, &60).is_none());
+        assert_eq!(client.get(&feed_id).unwrap().value, 1_010_000);
     }
 
     #[test]
