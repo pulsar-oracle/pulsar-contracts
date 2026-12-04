@@ -21,6 +21,24 @@ impl PulsarOracle {
         ttl::extend_instance(&env);
     }
 
+    /// Return the current admin
+    pub fn admin(env: Env) -> Address {
+        admin::get_admin(&env)
+    }
+
+    /// Hand admin rights to `new_admin`. Both the current and the new admin
+    /// must sign, so control can't be sent to an address nobody holds.
+    pub fn set_admin(env: Env, new_admin: Address) {
+        let old_admin = admin::require_admin(&env);
+        new_admin.require_auth();
+        admin::set_admin(&env, &new_admin);
+        env.events().publish(
+            (symbol_short!("admin"), symbol_short!("changed")),
+            (old_admin, new_admin),
+        );
+        ttl::extend_instance(&env);
+    }
+
     /// Register a new feed (admin only)
     pub fn register_feed(env: Env, feed_id: Symbol) {
         admin::require_admin(&env);
@@ -135,6 +153,8 @@ impl PulsarOracle {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
     use soroban_sdk::symbol_short;
     use soroban_sdk::testutils::{Address as _, Events, Ledger};
@@ -410,6 +430,70 @@ mod tests {
         client.submit(&f4, &feed_id, &1_020_000);
         let result = client.get(&feed_id).expect("feed should exist");
         assert_eq!(result.value, 1_010_000); // excludes the revoked 9_999_999
+    }
+
+    #[test]
+    fn test_set_admin_transfers_control() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        let old_admin = Address::generate(&env);
+        let new_admin = Address::generate(&env);
+        client.initialize(&old_admin);
+        assert_eq!(client.admin(), old_admin);
+
+        client.set_admin(&new_admin);
+
+        // Both the outgoing and incoming admin had to sign.
+        let signers: std::vec::Vec<Address> = env.auths().into_iter().map(|(a, _)| a).collect();
+        assert_eq!(signers.len(), 2);
+        assert!(signers.contains(&old_admin));
+        assert!(signers.contains(&new_admin));
+
+        let (_, topics, data) = env.events().all().last().expect("event emitted");
+        assert_eq!(
+            topics,
+            (symbol_short!("admin"), symbol_short!("changed")).into_val(&env)
+        );
+        let (from, to): (Address, Address) = data.into_val(&env);
+        assert_eq!((from, to), (old_admin, new_admin.clone()));
+
+        // Admin-only calls now require the new admin.
+        assert_eq!(client.admin(), new_admin);
+        client.register_feed(&symbol_short!("XLM_USD"));
+        let auths = env.auths();
+        assert_eq!(auths.len(), 1);
+        assert_eq!(auths[0].0, new_admin);
+    }
+
+    #[test]
+    fn test_set_admin_requires_new_admin_signature() {
+        use soroban_sdk::testutils::{MockAuth, MockAuthInvoke};
+
+        let env = Env::default();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        let old_admin = Address::generate(&env);
+        let new_admin = Address::generate(&env);
+        client.initialize(&old_admin);
+
+        // Only the current admin signs: the transfer must be refused.
+        let result = client
+            .mock_auths(&[MockAuth {
+                address: &old_admin,
+                invoke: &MockAuthInvoke {
+                    contract: &contract_id,
+                    fn_name: "set_admin",
+                    args: (new_admin.clone(),).into_val(&env),
+                    sub_invokes: &[],
+                },
+            }])
+            .try_set_admin(&new_admin);
+        assert!(result.is_err());
+        assert_eq!(client.admin(), old_admin);
     }
 
     #[test]

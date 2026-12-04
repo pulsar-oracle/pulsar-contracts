@@ -161,7 +161,7 @@ stellar contract invoke --id $CONTRACT_ID --network testnet --source ADMIN_SECRE
   -- add_feeder --feeder FEEDER_ADDRESS
 ```
 
-`remove_feeder` revokes a feeder; any submission it left in an open round is discarded. A feed aggregates once three distinct authorized feeders have submitted within 5 minutes.
+`remove_feeder` revokes a feeder; any submission it left in an open round is discarded. `set_admin --new_admin ADDRESS` hands over admin rights and must be signed by both the current and the new admin. A feed aggregates once three distinct authorized feeders have submitted within 5 minutes.
 
 ---
 

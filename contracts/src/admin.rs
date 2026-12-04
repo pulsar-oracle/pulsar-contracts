@@ -9,13 +9,24 @@ pub fn initialize(env: &Env, admin: Address) {
     env.storage().instance().set(&key, &admin);
 }
 
-/// Require that the caller is the configured admin.
-pub fn require_admin(env: &Env) {
-    let key = Symbol::new(env, ADMIN_KEY);
-    let admin: Address = env
-        .storage()
+/// Return the current admin.
+pub fn get_admin(env: &Env) -> Address {
+    env.storage()
         .instance()
-        .get(&key)
-        .expect("contract not initialized");
+        .get(&Symbol::new(env, ADMIN_KEY))
+        .expect("contract not initialized")
+}
+
+/// Require that the caller is the configured admin, returning it.
+pub fn require_admin(env: &Env) -> Address {
+    let admin = get_admin(env);
     admin.require_auth();
+    admin
+}
+
+/// Replace the admin. Callers must have authorized the change.
+pub fn set_admin(env: &Env, new_admin: &Address) {
+    env.storage()
+        .instance()
+        .set(&Symbol::new(env, ADMIN_KEY), new_admin);
 }
