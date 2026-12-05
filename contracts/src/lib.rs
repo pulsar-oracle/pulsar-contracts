@@ -1,5 +1,7 @@
 #![no_std]
-use soroban_sdk::{contract, contractimpl, symbol_short, Address, Env, Symbol, Vec};
+use soroban_sdk::{
+    contract, contractimpl, symbol_short, Address, BytesN, Env, String, Symbol, Vec,
+};
 
 mod admin;
 mod aggregator;
@@ -38,6 +40,23 @@ impl PulsarOracle {
             (old_admin, new_admin),
         );
         ttl::extend_instance(&env);
+    }
+
+    /// Replace this contract's code with an already-uploaded wasm (admin
+    /// only). The address and all storage (admin, feeders, feeds, values)
+    /// are kept, so consumers don't have to change anything. Upload the new
+    /// wasm first with `stellar contract upload` to get its hash.
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) {
+        admin::require_admin(&env);
+        env.deployer()
+            .update_current_contract_wasm(new_wasm_hash.clone());
+        env.events()
+            .publish((symbol_short!("upgraded"),), new_wasm_hash);
+    }
+
+    /// The crate version this code was built from, to confirm an upgrade
+    pub fn version(env: Env) -> String {
+        String::from_str(&env, env!("CARGO_PKG_VERSION"))
     }
 
     /// Return the aggregation parameters
@@ -824,6 +843,85 @@ mod tests {
         client.submit(&new_feeder(&env, &client), &feed_id, &1_010_000);
         client.submit(&new_feeder(&env, &client), &feed_id, &1_020_000);
         assert_eq!(client.get(&feed_id).unwrap().value, 1_010_000);
+    }
+
+    #[test]
+    fn test_upgrade_keeps_address_and_state() {
+        let Some(wasm) = release_wasm() else { return };
+
+        let env = Env::default();
+        env.mock_all_auths();
+        // The test env charges every call in this test to one budget; on the
+        // network each transaction gets its own. ~15 wasm calls exceed the
+        // default limit cumulatively, not individually.
+        env.budget().reset_unlimited();
+        let contract_id = env.register_contract_wasm(None, wasm.as_slice());
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        let admin = Address::generate(&env);
+        client.initialize(&admin);
+        let feed_id = symbol_short!("XLM_USD");
+        client.register_feed(&feed_id);
+        let f1 = new_feeder(&env, &client);
+        let f2 = new_feeder(&env, &client);
+        let f3 = new_feeder(&env, &client);
+        client.submit(&f1, &feed_id, &1_000_000);
+        client.submit(&f2, &feed_id, &1_010_000);
+        client.submit(&f3, &feed_id, &1_020_000);
+
+        let new_hash = env.deployer().upload_contract_wasm(wasm.as_slice());
+        client.upgrade(&new_hash);
+        assert_eq!(env.auths()[0].0, admin);
+        let (_, topics, data) = env.events().all().last().expect("event emitted");
+        assert_eq!(topics, (symbol_short!("upgraded"),).into_val(&env));
+        let emitted: BytesN<32> = data.into_val(&env);
+        assert_eq!(emitted, new_hash);
+
+        // Same address, same state, still accepting rounds.
+        assert_eq!(
+            client.version(),
+            String::from_str(&env, env!("CARGO_PKG_VERSION"))
+        );
+        assert_eq!(client.admin(), admin);
+        assert_eq!(client.list_feeders().len(), 3);
+        assert_eq!(client.get(&feed_id).unwrap().value, 1_010_000);
+        client.submit(&f1, &feed_id, &2_000_000);
+        client.submit(&f2, &feed_id, &2_010_000);
+        client.submit(&f3, &feed_id, &2_020_000);
+        assert_eq!(client.get(&feed_id).unwrap().value, 2_010_000);
+    }
+
+    #[test]
+    fn test_upgrade_requires_admin() {
+        use soroban_sdk::testutils::{MockAuth, MockAuthInvoke};
+
+        let env = Env::default();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+        client.initialize(&Address::generate(&env));
+
+        let attacker = Address::generate(&env);
+        let hash = BytesN::from_array(&env, &[7; 32]);
+        let result = client
+            .mock_auths(&[MockAuth {
+                address: &attacker,
+                invoke: &MockAuthInvoke {
+                    contract: &contract_id,
+                    fn_name: "upgrade",
+                    args: (hash.clone(),).into_val(&env),
+                    sub_invokes: &[],
+                },
+            }])
+            .try_upgrade(&hash);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_version_matches_crate() {
+        let env = Env::default();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+        assert_eq!(client.version(), String::from_str(&env, "0.1.0"));
     }
 
     #[test]

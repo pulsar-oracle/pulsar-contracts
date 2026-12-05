@@ -174,6 +174,23 @@ stellar contract invoke --id $CONTRACT_ID --network testnet --source ADMIN_SECRE
 
 `max_age` must be between 1 and 86,400 seconds. Read the current values with `config`.
 
+### Upgrade the Contract
+
+The admin can replace the contract's code in place. The address and all stored data (admin, feeders, feeds, latest values) are kept, so consumer contracts don't need to change anything:
+
+```bash
+cargo build --target wasm32v1-none --release
+WASM_HASH=$(stellar contract upload --network testnet --source ADMIN_SECRET_KEY \
+  --wasm target/wasm32v1-none/release/pulsar_contracts.wasm)
+
+stellar contract invoke --id $CONTRACT_ID --network testnet --source ADMIN_SECRET_KEY \
+  -- upgrade --new_wasm_hash $WASM_HASH
+
+stellar contract invoke --id $CONTRACT_ID --network testnet -- version
+```
+
+Upgradability means consumers trust the admin key not to swap in malicious code; protect it accordingly (for example with a multisig account).
+
 ---
 
 ## Usage
