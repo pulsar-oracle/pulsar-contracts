@@ -116,14 +116,16 @@ pulsar-contracts/
 
 ### Prerequisites
 
-- [Rust](https://rustup.rs/) (stable) with `wasm32-unknown-unknown` target
+- [Rust](https://rustup.rs/) 1.84 or newer with the `wasm32v1-none` target
 - [Stellar CLI](https://developers.stellar.org/docs/tools/developer-tools/cli/stellar-cli)
 - A Stellar account with XLM (for contract deployment)
 
 ```bash
 # Add Wasm target
-rustup target add wasm32-unknown-unknown
+rustup target add wasm32v1-none
 ```
+
+> Don't build with `wasm32-unknown-unknown`: since Rust 1.82 it enables WebAssembly features (reference-types) that the Soroban VM rejects, so the contract fails to upload.
 
 ### Install
 
@@ -131,15 +133,15 @@ rustup target add wasm32-unknown-unknown
 git clone https://github.com/pulsar-oracle/pulsar-contracts.git
 cd pulsar-contracts
 
-cargo test
-cargo build --target wasm32-unknown-unknown --release
+cargo build --target wasm32v1-none --release
+cargo test   # includes a test that loads the built wasm into the Soroban VM
 ```
 
 ### Deploy the Aggregator Contract (Testnet)
 
 ```bash
 stellar contract deploy \
-  --wasm target/wasm32-unknown-unknown/release/pulsar_contracts.wasm \
+  --wasm target/wasm32v1-none/release/pulsar_contracts.wasm \
   --network testnet \
   --source YOUR_SECRET_KEY
 ```

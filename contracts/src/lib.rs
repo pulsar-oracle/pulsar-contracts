@@ -785,6 +785,47 @@ mod tests {
         assert_eq!(auths[0].0, new_admin);
     }
 
+    /// The release wasm built from this source. CI builds it before running
+    /// tests and sets PULSAR_REQUIRE_WASM so tests using it can't be skipped
+    /// there; locally they're skipped until you run
+    /// `cargo build --target wasm32v1-none --release`.
+    fn release_wasm() -> Option<std::vec::Vec<u8>> {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../target/wasm32v1-none/release/pulsar_contracts.wasm"
+        );
+        match std::fs::read(path) {
+            Ok(bytes) => Some(bytes),
+            Err(e) if std::env::var_os("PULSAR_REQUIRE_WASM").is_some() => {
+                panic!("PULSAR_REQUIRE_WASM is set but {path} could not be read: {e}")
+            }
+            Err(_) => {
+                std::eprintln!("skipping: release wasm not built ({path})");
+                None
+            }
+        }
+    }
+
+    #[test]
+    fn test_release_wasm_runs_in_soroban_vm() {
+        let Some(wasm) = release_wasm() else { return };
+
+        // Uploading validates the module against the features the Soroban
+        // VM supports; a wasm32-unknown-unknown build fails right here.
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register_contract_wasm(None, wasm.as_slice());
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        client.initialize(&Address::generate(&env));
+        let feed_id = symbol_short!("XLM_USD");
+        client.register_feed(&feed_id);
+        client.submit(&new_feeder(&env, &client), &feed_id, &1_000_000);
+        client.submit(&new_feeder(&env, &client), &feed_id, &1_010_000);
+        client.submit(&new_feeder(&env, &client), &feed_id, &1_020_000);
+        assert_eq!(client.get(&feed_id).unwrap().value, 1_010_000);
+    }
+
     #[test]
     fn test_set_admin_requires_new_admin_signature() {
         use soroban_sdk::testutils::{MockAuth, MockAuthInvoke};
