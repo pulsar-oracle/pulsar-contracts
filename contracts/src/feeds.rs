@@ -2,18 +2,33 @@ use soroban_sdk::{Env, Symbol, Vec};
 
 const FEEDS_KEY: &str = "FEEDS";
 
-/// Register a new feed ID in the feed registry
-pub fn register_feed(env: &Env, feed_id: Symbol) {
-    let mut feeds: Vec<Symbol> = env
-        .storage()
+fn save(env: &Env, feeds: &Vec<Symbol>) {
+    env.storage()
         .instance()
-        .get(&Symbol::new(env, FEEDS_KEY))
-        .unwrap_or(Vec::new(env));
-    if !feeds.contains(&feed_id) {
-        feeds.push_back(feed_id);
-        env.storage()
-            .instance()
-            .set(&Symbol::new(env, FEEDS_KEY), &feeds);
+        .set(&Symbol::new(env, FEEDS_KEY), feeds);
+}
+
+/// Register a new feed ID. Returns false if it was already registered.
+pub fn register_feed(env: &Env, feed_id: Symbol) -> bool {
+    let mut feeds = list_feeds(env);
+    if feeds.contains(&feed_id) {
+        return false;
+    }
+    feeds.push_back(feed_id);
+    save(env, &feeds);
+    true
+}
+
+/// Deregister a feed ID. Returns false if it was not registered.
+pub fn remove_feed(env: &Env, feed_id: &Symbol) -> bool {
+    let mut feeds = list_feeds(env);
+    match feeds.first_index_of(feed_id) {
+        Some(i) => {
+            feeds.remove(i);
+            save(env, &feeds);
+            true
+        }
+        None => false,
     }
 }
 

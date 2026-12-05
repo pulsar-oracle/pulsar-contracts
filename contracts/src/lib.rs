@@ -65,7 +65,23 @@ impl PulsarOracle {
     /// Register a new feed (admin only)
     pub fn register_feed(env: Env, feed_id: Symbol) {
         admin::require_admin(&env);
-        feeds::register_feed(&env, feed_id);
+        if feeds::register_feed(&env, feed_id.clone()) {
+            env.events()
+                .publish((symbol_short!("feed"), symbol_short!("added")), feed_id);
+        }
+        ttl::extend_instance(&env);
+    }
+
+    /// Deregister a feed (admin only). Its last value and any open round are
+    /// deleted, so consumers get `None` instead of a value nobody updates.
+    pub fn remove_feed(env: Env, feed_id: Symbol) {
+        admin::require_admin(&env);
+        if feeds::remove_feed(&env, &feed_id) {
+            env.storage().persistent().remove(&feed_id);
+            env.storage().temporary().remove(&feed_id);
+            env.events()
+                .publish((symbol_short!("feed"), symbol_short!("removed")), feed_id);
+        }
         ttl::extend_instance(&env);
     }
 
@@ -602,6 +618,105 @@ mod tests {
 
         client.initialize(&Address::generate(&env));
         client.set_config(&3, &(config::MAX_MAX_AGE + 1));
+    }
+
+    #[test]
+    fn test_register_feed_emits_event_once() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        client.initialize(&Address::generate(&env));
+        let feed_id = symbol_short!("XLM_USD");
+        client.register_feed(&feed_id);
+
+        let (_, topics, data) = env.events().all().last().expect("event emitted");
+        assert_eq!(
+            topics,
+            (symbol_short!("feed"), symbol_short!("added")).into_val(&env)
+        );
+        let emitted: Symbol = data.into_val(&env);
+        assert_eq!(emitted, feed_id);
+
+        // Registering again is a no-op and emits nothing.
+        let events_before = env.events().all().len();
+        client.register_feed(&feed_id);
+        assert_eq!(env.events().all().len(), events_before);
+        assert_eq!(client.list_feeds().len(), 1);
+    }
+
+    #[test]
+    fn test_remove_feed_deletes_value_and_open_round() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        let admin = Address::generate(&env);
+        client.initialize(&admin);
+        let feed_id = symbol_short!("XLM_USD");
+        client.register_feed(&feed_id);
+
+        let f1 = new_feeder(&env, &client);
+        let f2 = new_feeder(&env, &client);
+        let f3 = new_feeder(&env, &client);
+        client.submit(&f1, &feed_id, &1_000_000);
+        client.submit(&f2, &feed_id, &1_010_000);
+        client.submit(&f3, &feed_id, &1_020_000);
+        client.submit(&f1, &feed_id, &5_000_000); // opens a new round
+        assert!(client.get(&feed_id).is_some());
+
+        client.remove_feed(&feed_id);
+        assert_eq!(env.auths()[0].0, admin);
+        let (_, topics, _) = env.events().all().last().expect("event emitted");
+        assert_eq!(
+            topics,
+            (symbol_short!("feed"), symbol_short!("removed")).into_val(&env)
+        );
+        assert!(client.list_feeds().is_empty());
+        assert!(client.get(&feed_id).is_none());
+
+        // Re-registering starts clean: the old round's 5_000_000 is gone,
+        // so the next round needs three fresh submissions.
+        client.register_feed(&feed_id);
+        client.submit(&f2, &feed_id, &2_000_000);
+        client.submit(&f3, &feed_id, &2_010_000);
+        assert!(client.get(&feed_id).is_none());
+        client.submit(&f1, &feed_id, &2_020_000);
+        assert_eq!(client.get(&feed_id).unwrap().value, 2_010_000);
+    }
+
+    #[test]
+    #[should_panic(expected = "feed not registered")]
+    fn test_submit_to_removed_feed_panics() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        client.initialize(&Address::generate(&env));
+        let feed_id = symbol_short!("XLM_USD");
+        client.register_feed(&feed_id);
+        let feeder = new_feeder(&env, &client);
+        client.remove_feed(&feed_id);
+
+        client.submit(&feeder, &feed_id, &1_000_000);
+    }
+
+    #[test]
+    fn test_remove_unknown_feed_is_noop() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register_contract(None, PulsarOracle);
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        client.initialize(&Address::generate(&env));
+        client.register_feed(&symbol_short!("XLM_USD"));
+        let events_before = env.events().all().len();
+        client.remove_feed(&symbol_short!("BTC_USD"));
+        assert_eq!(env.events().all().len(), events_before);
+        assert_eq!(client.list_feeds().len(), 1);
     }
 
     #[test]
