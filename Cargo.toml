@@ -1,3 +1,15 @@
 [workspace]
 members = ["contracts"]
 resolver = "2"
+
+# Profiles only take effect at the workspace root; Cargo ignores them in
+# member crates.
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
