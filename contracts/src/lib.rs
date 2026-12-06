@@ -245,7 +245,7 @@ mod tests {
     fn test_register_and_submit() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         let admin = Address::generate(&env);
@@ -270,7 +270,7 @@ mod tests {
     fn test_aggregation_emits_updated_event() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         let admin = Address::generate(&env);
@@ -297,7 +297,7 @@ mod tests {
 
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.initialize(&Address::generate(&env));
@@ -330,7 +330,7 @@ mod tests {
     fn test_pending_round_survives_past_min_temp_ttl() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.initialize(&Address::generate(&env));
@@ -363,7 +363,7 @@ mod tests {
     fn test_single_feeder_cannot_self_aggregate() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         let admin = Address::generate(&env);
@@ -396,7 +396,7 @@ mod tests {
     fn test_stale_submission_is_pruned() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         let admin = Address::generate(&env);
@@ -430,7 +430,7 @@ mod tests {
     fn test_unauthorized_feeder_is_rejected() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.initialize(&Address::generate(&env));
@@ -444,7 +444,7 @@ mod tests {
     fn test_add_feeder_requires_admin_auth() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         let admin = Address::generate(&env);
@@ -461,7 +461,7 @@ mod tests {
     fn test_add_and_remove_feeder() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.initialize(&Address::generate(&env));
@@ -481,7 +481,7 @@ mod tests {
     fn test_removed_feeder_pending_submission_is_dropped() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.initialize(&Address::generate(&env));
@@ -509,7 +509,7 @@ mod tests {
     #[test]
     fn test_default_config_matches_previous_behavior() {
         let env = Env::default();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         assert_eq!(
@@ -525,7 +525,7 @@ mod tests {
     fn test_set_config_changes_round_size() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         let admin = Address::generate(&env);
@@ -558,7 +558,7 @@ mod tests {
     fn test_set_config_changes_freshness_window() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.initialize(&Address::generate(&env));
@@ -583,7 +583,7 @@ mod tests {
 
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.initialize(&Address::generate(&env));
@@ -602,7 +602,7 @@ mod tests {
     fn test_even_round_with_extreme_values_does_not_overflow() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.initialize(&Address::generate(&env));
@@ -620,7 +620,7 @@ mod tests {
     fn test_set_config_rejects_zero_min_submissions() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.initialize(&Address::generate(&env));
@@ -632,7 +632,7 @@ mod tests {
     fn test_set_config_rejects_out_of_range_max_age() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.initialize(&Address::generate(&env));
@@ -643,7 +643,7 @@ mod tests {
     fn test_register_feed_emits_event_once() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.initialize(&Address::generate(&env));
@@ -658,10 +658,10 @@ mod tests {
         let emitted: Symbol = data.into_val(&env);
         assert_eq!(emitted, feed_id);
 
-        // Registering again is a no-op and emits nothing.
-        let events_before = env.events().all().len();
+        // Registering again is a no-op and emits nothing. (`all()` holds
+        // only the events of the most recent invocation.)
         client.register_feed(&feed_id);
-        assert_eq!(env.events().all().len(), events_before);
+        assert!(env.events().all().is_empty());
         assert_eq!(client.list_feeds().len(), 1);
     }
 
@@ -669,7 +669,7 @@ mod tests {
     fn test_remove_feed_deletes_value_and_open_round() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         let admin = Address::generate(&env);
@@ -711,7 +711,7 @@ mod tests {
     fn test_submit_to_removed_feed_panics() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.initialize(&Address::generate(&env));
@@ -727,14 +727,13 @@ mod tests {
     fn test_remove_unknown_feed_is_noop() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.initialize(&Address::generate(&env));
         client.register_feed(&symbol_short!("XLM_USD"));
-        let events_before = env.events().all().len();
         client.remove_feed(&symbol_short!("BTC_USD"));
-        assert_eq!(env.events().all().len(), events_before);
+        assert!(env.events().all().is_empty());
         assert_eq!(client.list_feeds().len(), 1);
     }
 
@@ -742,7 +741,7 @@ mod tests {
     fn test_get_no_older_than_rejects_stale_values() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.initialize(&Address::generate(&env));
@@ -772,7 +771,7 @@ mod tests {
     fn test_set_admin_transfers_control() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         let old_admin = Address::generate(&env);
@@ -833,7 +832,7 @@ mod tests {
         // VM supports; a wasm32-unknown-unknown build fails right here.
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract_wasm(None, wasm.as_slice());
+        let contract_id = env.register(wasm.as_slice(), ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.initialize(&Address::generate(&env));
@@ -854,8 +853,8 @@ mod tests {
         // The test env charges every call in this test to one budget; on the
         // network each transaction gets its own. ~15 wasm calls exceed the
         // default limit cumulatively, not individually.
-        env.budget().reset_unlimited();
-        let contract_id = env.register_contract_wasm(None, wasm.as_slice());
+        env.cost_estimate().budget().reset_unlimited();
+        let contract_id = env.register(wasm.as_slice(), ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         let admin = Address::generate(&env);
@@ -896,7 +895,7 @@ mod tests {
         use soroban_sdk::testutils::{MockAuth, MockAuthInvoke};
 
         let env = Env::default();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
         client.initialize(&Address::generate(&env));
 
@@ -919,7 +918,7 @@ mod tests {
     #[test]
     fn test_version_matches_crate() {
         let env = Env::default();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
         assert_eq!(client.version(), String::from_str(&env, "0.1.0"));
     }
@@ -929,7 +928,7 @@ mod tests {
         use soroban_sdk::testutils::{MockAuth, MockAuthInvoke};
 
         let env = Env::default();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         let old_admin = Address::generate(&env);
@@ -957,7 +956,7 @@ mod tests {
     fn test_register_feed_before_initialize_panics() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         client.register_feed(&symbol_short!("XLM_USD"));
@@ -968,7 +967,7 @@ mod tests {
     fn test_initialize_twice_panics() {
         let env = Env::default();
         env.mock_all_auths();
-        let contract_id = env.register_contract(None, PulsarOracle);
+        let contract_id = env.register(PulsarOracle, ());
         let client = PulsarOracleClient::new(&env, &contract_id);
 
         let admin = Address::generate(&env);
