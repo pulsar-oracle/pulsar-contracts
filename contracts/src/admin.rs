@@ -2,19 +2,12 @@ use soroban_sdk::{Address, Env, Symbol};
 
 const ADMIN_KEY: &str = "ADMIN";
 
-/// Set the contract admin. Can only be called once.
-pub fn initialize(env: &Env, admin: Address) {
-    let key = Symbol::new(env, ADMIN_KEY);
-    assert!(!env.storage().instance().has(&key), "already initialized");
-    env.storage().instance().set(&key, &admin);
-}
-
 /// Return the current admin.
 pub fn get_admin(env: &Env) -> Address {
     env.storage()
         .instance()
         .get(&Symbol::new(env, ADMIN_KEY))
-        .expect("contract not initialized")
+        .expect("admin not set")
 }
 
 /// Require that the caller is the configured admin, returning it.
@@ -24,7 +17,8 @@ pub fn require_admin(env: &Env) -> Address {
     admin
 }
 
-/// Replace the admin. Callers must have authorized the change.
+/// Store the admin. Called by the constructor and by `set_admin`, which
+/// checks authorization first.
 pub fn set_admin(env: &Env, new_admin: &Address) {
     env.storage()
         .instance()

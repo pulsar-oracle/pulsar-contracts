@@ -139,22 +139,22 @@ cargo test   # includes a test that loads the built wasm into the Soroban VM
 
 ### Deploy the Aggregator Contract (Testnet)
 
+The admin is passed to the contract's constructor, so it's set in the same transaction that creates the contract and nobody can claim it in between:
+
 ```bash
 stellar contract deploy \
   --wasm target/wasm32v1-none/release/pulsar_contracts.wasm \
   --network testnet \
-  --source YOUR_SECRET_KEY
+  --source YOUR_SECRET_KEY \
+  -- --admin ADMIN_ADDRESS
 ```
 
 ### Configure Feeds and Feeders
 
-Only feeders approved by the admin can submit data. After deploying, set the admin, register the feeds you want to serve, and add each feeder node's address:
+Only feeders approved by the admin can submit data. After deploying, register the feeds you want to serve and add each feeder node's address:
 
 ```bash
 CONTRACT_ID=C...   # printed by `stellar contract deploy`
-
-stellar contract invoke --id $CONTRACT_ID --network testnet --source ADMIN_SECRET_KEY \
-  -- initialize --admin ADMIN_ADDRESS
 
 stellar contract invoke --id $CONTRACT_ID --network testnet --source ADMIN_SECRET_KEY \
   -- register_feed --feed_id XLM_USD
