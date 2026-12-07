@@ -135,6 +135,9 @@ impl PulsarOracle {
     /// Submit a data point for a feed (authorized feeder nodes only)
     pub fn submit(env: Env, feeder: Address, feed_id: Symbol, value: i128) {
         feeder.require_auth();
+        // Feeds are prices; zero or negative means a broken source. Reject it
+        // here so one faulty feeder can't drag the median to nonsense.
+        assert!(value > 0, "value must be positive");
         assert!(feeds::is_registered(&env, &feed_id), "feed not registered");
         // Only admin-approved feeders count toward a round. Without this,
         // anyone could generate three addresses and set the median alone.
@@ -941,5 +944,29 @@ mod tests {
         );
         assert!(result.is_err());
         assert_eq!(client.admin(), admin);
+    }
+
+    #[test]
+    #[should_panic(expected = "value must be positive")]
+    fn test_submit_rejects_zero_value() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register(PulsarOracle, (Address::generate(&env),));
+        let client = PulsarOracleClient::new(&env, &contract_id);
+        let feed_id = symbol_short!("XLM_USD");
+        client.register_feed(&feed_id);
+        client.submit(&new_feeder(&env, &client), &feed_id, &0);
+    }
+
+    #[test]
+    #[should_panic(expected = "value must be positive")]
+    fn test_submit_rejects_negative_value() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register(PulsarOracle, (Address::generate(&env),));
+        let client = PulsarOracleClient::new(&env, &contract_id);
+        let feed_id = symbol_short!("XLM_USD");
+        client.register_feed(&feed_id);
+        client.submit(&new_feeder(&env, &client), &feed_id, &-1);
     }
 }
