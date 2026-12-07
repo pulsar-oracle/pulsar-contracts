@@ -103,7 +103,10 @@ pulsar-contracts/
 │       ├── lib.rs          # Contract entry points
 │       ├── admin.rs
 │       ├── aggregator.rs
+│       ├── config.rs
+│       ├── feeders.rs
 │       ├── feeds.rs
+│       ├── ttl.rs
 │       └── types.rs
 ├── CONTRIBUTING.md
 ├── LICENSE
@@ -214,7 +217,7 @@ impl YourContract {
 }
 ```
 
-`get(feed_id)` returns the latest value regardless of age; check its `timestamp` yourself if you use it.
+`get(feed_id)` returns the latest value regardless of age; check its `timestamp` yourself if you use it. Submissions must be positive (`submit` rejects zero and negative values).
 
 ---
 
@@ -238,8 +241,8 @@ New feeds can be added by implementing a `FeedAdapter` in [pulsar-feeder](https:
 
 ## Roadmap
 
-- [ ] Aggregator contract v1 (median aggregation)
-- [ ] Feeder node with CEX price adapters
+- [x] Aggregator contract v1 (median aggregation)
+- [x] Feeder node with CEX price adapters
 - [x] Feeder registration (admin-managed allowlist)
 - [ ] Feeder staking contract
 - [ ] Slashing for malicious/stale data submissions
