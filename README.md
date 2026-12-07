@@ -17,6 +17,7 @@ Without an oracle network, smart contracts on Soroban are isolated from the outs
 - [Features](#features)
 - [Architecture](#architecture)
 - [Project Structure](#project-structure)
+- [Testnet Deployment](#testnet-deployment)
 - [Getting Started](#getting-started)
 - [Usage](#usage)
 - [Running a Feeder Node](#running-a-feeder-node)
@@ -112,6 +113,30 @@ pulsar-contracts/
 ├── LICENSE
 └── README.md
 ```
+
+---
+
+## Testnet Deployment
+
+| | |
+|---|---|
+| Contract ID | [`CAPWRBNZUJQDKAGWF4HSKO65BTEUYSHFPUCPYDIE6PZ2FMHQDL3ZR4LI`](https://stellar.expert/explorer/testnet/contract/CAPWRBNZUJQDKAGWF4HSKO65BTEUYSHFPUCPYDIE6PZ2FMHQDL3ZR4LI) |
+| Admin | `GCTORR4RUTZWZSWOAW3BEMSMTXK7NACCNMDUKKPPZ3GC33Z7A25QZ63P` |
+| Feeds | `XLM_USD`, `BTC_USD`, `ETH_USD` |
+| Config | 3 feeders per round, 300 s freshness window |
+| Wasm SHA-256 | `cf2c4f6c209ea739c04f9b714e10573cbbc3001470d3de65b65bfaebd4f5ef50` |
+
+Built from commit `63f8bcd` with rustc 1.100.1. To check the deployed code is this source, build that commit with the same toolchain (`cargo build --target wasm32v1-none --release`; other compiler versions produce a different hash), run `shasum -a 256` on the wasm, and compare it with the hash Stellar Expert shows for the contract.
+
+No feeders are approved yet, so the feeds have no value until three feeders are submitting. To read a feed (any funded testnet account works as the source; `--send no` only simulates, so it's free):
+
+```bash
+stellar contract invoke --id CAPWRBNZUJQDKAGWF4HSKO65BTEUYSHFPUCPYDIE6PZ2FMHQDL3ZR4LI --network testnet \
+  --source-account YOUR_ACCOUNT --send no \
+  -- get_no_older_than --feed_id XLM_USD --max_age 300
+```
+
+To run a feeder against this deployment, see [pulsar-feeder](https://github.com/pulsar-oracle/pulsar-feeder) and ask the admin to approve your address.
 
 ---
 
