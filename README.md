@@ -92,7 +92,7 @@ This repository contains the on-chain Soroban contracts. The rest of Pulsar live
 |------------|----------|
 | **pulsar-contracts** (this repo) | Soroban aggregator contract (Rust) |
 | [pulsar-feeder](https://github.com/pulsar-oracle/pulsar-feeder) | Off-chain feeder node (TypeScript) |
-| [pulsar-website](https://github.com/pulsar-oracle/pulsar-website) | Landing page |
+| [pulsar-frontend](https://github.com/pulsar-oracle/pulsar-frontend) | Landing page |
 
 ```
 pulsar-contracts/
