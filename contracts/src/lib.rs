@@ -6,11 +6,13 @@ use soroban_sdk::{
 mod admin;
 mod aggregator;
 mod config;
+mod errors;
 mod feeders;
 mod feeds;
 mod ttl;
 mod types;
 
+pub use errors::Error;
 use types::{Config, DataFeed, Submission};
 
 #[contract]
@@ -69,18 +71,19 @@ impl PulsarOracle {
     /// Set how many distinct feeders close a round and how long (seconds) a
     /// pending submission stays eligible (admin only). Takes effect on the
     /// next submit to each feed.
-    pub fn set_config(env: Env, min_submissions: u32, max_age: u64) {
+    pub fn set_config(env: Env, min_submissions: u32, max_age: u64) -> Result<(), Error> {
         admin::require_admin(&env);
         let new_config = Config {
             min_submissions,
             max_age,
         };
-        config::set(&env, &new_config);
+        config::set(&env, &new_config)?;
         env.events().publish(
             (symbol_short!("config"), symbol_short!("updated")),
             (min_submissions, max_age),
         );
         ttl::extend_instance(&env);
+        Ok(())
     }
 
     /// Register a new feed (admin only)
@@ -133,16 +136,22 @@ impl PulsarOracle {
     }
 
     /// Submit a data point for a feed (authorized feeder nodes only)
-    pub fn submit(env: Env, feeder: Address, feed_id: Symbol, value: i128) {
+    pub fn submit(env: Env, feeder: Address, feed_id: Symbol, value: i128) -> Result<(), Error> {
         feeder.require_auth();
         // Feeds are prices; zero or negative means a broken source. Reject it
         // here so one faulty feeder can't drag the median to nonsense.
-        assert!(value > 0, "value must be positive");
-        assert!(feeds::is_registered(&env, &feed_id), "feed not registered");
+        if value <= 0 {
+            return Err(Error::InvalidValue);
+        }
+        if !feeds::is_registered(&env, &feed_id) {
+            return Err(Error::FeedNotRegistered);
+        }
         // Only admin-approved feeders count toward a round. Without this,
         // anyone could generate three addresses and set the median alone.
         let authorized = feeders::list_feeders(&env);
-        assert!(authorized.contains(&feeder), "feeder not authorized");
+        if !authorized.contains(&feeder) {
+            return Err(Error::FeederNotAuthorized);
+        }
         // Feeders call this continuously, so it's what keeps the admin and
         // feed registry from being archived.
         ttl::extend_instance(&env);
@@ -203,6 +212,7 @@ impl PulsarOracle {
                 (aggregated, pending.len()),
             );
         }
+        Ok(())
     }
 
     /// Read the latest value for a feed, however old it is. Check
@@ -421,7 +431,6 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "feeder not authorized")]
     fn test_unauthorized_feeder_is_rejected() {
         let env = Env::default();
         env.mock_all_auths();
@@ -431,7 +440,10 @@ mod tests {
         let feed_id = symbol_short!("XLM_USD");
         client.register_feed(&feed_id);
 
-        client.submit(&Address::generate(&env), &feed_id, &1_000_000);
+        assert_eq!(
+            client.try_submit(&Address::generate(&env), &feed_id, &1_000_000),
+            Err(Ok(Error::FeederNotAuthorized))
+        );
     }
 
     #[test]
@@ -602,25 +614,30 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "min_submissions must be at least 1")]
     fn test_set_config_rejects_zero_min_submissions() {
         let env = Env::default();
         env.mock_all_auths();
         let contract_id = env.register(PulsarOracle, (Address::generate(&env),));
         let client = PulsarOracleClient::new(&env, &contract_id);
 
-        client.set_config(&0, &300);
+        assert_eq!(
+            client.try_set_config(&0, &300),
+            Err(Ok(Error::InvalidMinSubmissions))
+        );
     }
 
     #[test]
-    #[should_panic(expected = "max_age out of range")]
     fn test_set_config_rejects_out_of_range_max_age() {
         let env = Env::default();
         env.mock_all_auths();
         let contract_id = env.register(PulsarOracle, (Address::generate(&env),));
         let client = PulsarOracleClient::new(&env, &contract_id);
 
-        client.set_config(&3, &(config::MAX_MAX_AGE + 1));
+        assert_eq!(
+            client.try_set_config(&3, &(config::MAX_MAX_AGE + 1)),
+            Err(Ok(Error::InvalidMaxAge))
+        );
+        assert_eq!(client.try_set_config(&3, &0), Err(Ok(Error::InvalidMaxAge)));
     }
 
     #[test]
@@ -689,8 +706,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "feed not registered")]
-    fn test_submit_to_removed_feed_panics() {
+    fn test_submit_to_removed_feed_is_rejected() {
         let env = Env::default();
         env.mock_all_auths();
         let contract_id = env.register(PulsarOracle, (Address::generate(&env),));
@@ -701,7 +717,10 @@ mod tests {
         let feeder = new_feeder(&env, &client);
         client.remove_feed(&feed_id);
 
-        client.submit(&feeder, &feed_id, &1_000_000);
+        assert_eq!(
+            client.try_submit(&feeder, &feed_id, &1_000_000),
+            Err(Ok(Error::FeedNotRegistered))
+        );
     }
 
     #[test]
@@ -947,7 +966,6 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "value must be positive")]
     fn test_submit_rejects_zero_value() {
         let env = Env::default();
         env.mock_all_auths();
@@ -955,11 +973,14 @@ mod tests {
         let client = PulsarOracleClient::new(&env, &contract_id);
         let feed_id = symbol_short!("XLM_USD");
         client.register_feed(&feed_id);
-        client.submit(&new_feeder(&env, &client), &feed_id, &0);
+        let feeder = new_feeder(&env, &client);
+        assert_eq!(
+            client.try_submit(&feeder, &feed_id, &0),
+            Err(Ok(Error::InvalidValue))
+        );
     }
 
     #[test]
-    #[should_panic(expected = "value must be positive")]
     fn test_submit_rejects_negative_value() {
         let env = Env::default();
         env.mock_all_auths();
@@ -967,6 +988,10 @@ mod tests {
         let client = PulsarOracleClient::new(&env, &contract_id);
         let feed_id = symbol_short!("XLM_USD");
         client.register_feed(&feed_id);
-        client.submit(&new_feeder(&env, &client), &feed_id, &-1);
+        let feeder = new_feeder(&env, &client);
+        assert_eq!(
+            client.try_submit(&feeder, &feed_id, &-1),
+            Err(Ok(Error::InvalidValue))
+        );
     }
 }

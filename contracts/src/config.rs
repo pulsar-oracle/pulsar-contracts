@@ -1,3 +1,4 @@
+use crate::errors::Error;
 use crate::types::Config;
 use soroban_sdk::{Env, Symbol};
 
@@ -22,16 +23,15 @@ pub fn get(env: &Env) -> Config {
         })
 }
 
-pub fn set(env: &Env, config: &Config) {
-    assert!(
-        config.min_submissions >= 1,
-        "min_submissions must be at least 1"
-    );
-    assert!(
-        config.max_age >= 1 && config.max_age <= MAX_MAX_AGE,
-        "max_age out of range"
-    );
+pub fn set(env: &Env, config: &Config) -> Result<(), Error> {
+    if config.min_submissions < 1 {
+        return Err(Error::InvalidMinSubmissions);
+    }
+    if config.max_age < 1 || config.max_age > MAX_MAX_AGE {
+        return Err(Error::InvalidMaxAge);
+    }
     env.storage()
         .instance()
         .set(&Symbol::new(env, CONFIG_KEY), config);
+    Ok(())
 }
