@@ -105,6 +105,7 @@ pulsar-contracts/
 │       ├── admin.rs
 │       ├── aggregator.rs
 │       ├── config.rs
+│       ├── errors.rs
 │       ├── feeders.rs
 │       ├── feeds.rs
 │       ├── ttl.rs
@@ -241,6 +242,20 @@ impl YourContract {
     }
 }
 ```
+
+### Errors
+
+`submit` and `set_config` fail with a typed error that clients see as `Error(Contract, #N)`:
+
+| Code | Error | Meaning |
+|------|-------|---------|
+| 1 | `InvalidValue` | `submit` value was zero or negative |
+| 2 | `FeedNotRegistered` | the feed isn't registered (or was removed) |
+| 3 | `FeederNotAuthorized` | the feeder isn't approved by the admin |
+| 4 | `InvalidMinSubmissions` | `set_config` got `min_submissions` of 0 |
+| 5 | `InvalidMaxAge` | `set_config` got `max_age` outside 1–86,400 |
+
+The codes are stable; new errors get new numbers.
 
 `get(feed_id)` returns the latest value regardless of age; check its `timestamp` yourself if you use it. Submissions must be positive (`submit` rejects zero and negative values).
 
