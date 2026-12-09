@@ -192,7 +192,7 @@ stellar contract invoke --id $CONTRACT_ID --network testnet --source ADMIN_SECRE
   -- add_feeder --feeder FEEDER_ADDRESS
 ```
 
-`remove_feeder` revokes a feeder; any submission it left in an open round is discarded. `remove_feed --feed_id XLM_USD` retires a feed and deletes its last value, so consumers get `None` rather than a price nobody updates. `set_admin --new_admin ADDRESS` hands over admin rights and must be signed by both the current and the new admin.
+`is_feeder --feeder ADDRESS` returns whether an address is currently approved. `remove_feeder` revokes a feeder; any submission it left in an open round is discarded. `remove_feed --feed_id XLM_USD` retires a feed and deletes its last value, so consumers get `None` rather than a price nobody updates. `set_admin --new_admin ADDRESS` hands over admin rights and must be signed by both the current and the new admin.
 
 By default a feed aggregates once 3 distinct authorized feeders have submitted within 300 seconds. The admin can change both:
 
