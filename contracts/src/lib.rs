@@ -135,6 +135,11 @@ impl PulsarOracle {
         feeders::list_feeders(&env)
     }
 
+    /// Whether `feeder` is currently authorized to submit
+    pub fn is_feeder(env: Env, feeder: Address) -> bool {
+        feeders::list_feeders(&env).contains(&feeder)
+    }
+
     /// Submit a data point for a feed (authorized feeder nodes only)
     pub fn submit(env: Env, feeder: Address, feed_id: Symbol, value: i128) -> Result<(), Error> {
         feeder.require_auth();
@@ -993,5 +998,21 @@ mod tests {
             client.try_submit(&feeder, &feed_id, &-1),
             Err(Ok(Error::InvalidValue))
         );
+    }
+
+    #[test]
+    fn test_is_feeder_tracks_the_allowlist() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register(PulsarOracle, (Address::generate(&env),));
+        let client = PulsarOracleClient::new(&env, &contract_id);
+
+        let feeder = Address::generate(&env);
+        assert!(!client.is_feeder(&feeder));
+        client.add_feeder(&feeder);
+        assert!(client.is_feeder(&feeder));
+        assert!(!client.is_feeder(&Address::generate(&env)));
+        client.remove_feeder(&feeder);
+        assert!(!client.is_feeder(&feeder));
     }
 }
