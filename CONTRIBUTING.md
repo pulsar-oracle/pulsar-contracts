@@ -18,6 +18,16 @@ Thank you for your interest in contributing!
 
 Working on the off-chain feeder node instead? See [pulsar-feeder](https://github.com/pulsar-oracle/pulsar-feeder).
 
+## Development Setup
+
+```bash
+rustup target add wasm32v1-none
+cargo build --target wasm32v1-none --release   # build the contract wasm
+cargo test                                     # unit tests, including one that loads the built wasm
+```
+
+Build the wasm before testing: one test runs the release wasm in the Soroban VM, and it's skipped when the file isn't there. CI fails if it is skipped, so run both locally to see what CI sees.
+
 ## Code Style
 
 - Run `cargo fmt` and `cargo clippy -- -D warnings` before committing
