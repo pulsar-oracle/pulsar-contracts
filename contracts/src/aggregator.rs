@@ -51,7 +51,48 @@ pub fn is_fresh(submission_ts: u64, current_ts: u64, max_age: u64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::midpoint;
+    use super::{aggregate, midpoint};
+    use crate::types::Submission;
+    use soroban_sdk::testutils::Address as _;
+    use soroban_sdk::{Address, Env, Vec};
+
+    fn median_of(values: &[i128]) -> i128 {
+        let env = Env::default();
+        let feeder = Address::generate(&env);
+        let mut subs: Vec<Submission> = Vec::new(&env);
+        for &value in values {
+            subs.push_back(Submission {
+                feeder: feeder.clone(),
+                value,
+                timestamp: 0,
+            });
+        }
+        aggregate(&env, &subs)
+    }
+
+    #[test]
+    fn median_ignores_input_order() {
+        assert_eq!(median_of(&[5, 1, 3]), 3);
+        assert_eq!(median_of(&[1, 3, 5]), 3);
+        assert_eq!(median_of(&[3, 5, 1]), 3);
+    }
+
+    #[test]
+    fn median_resists_a_single_outlier() {
+        assert_eq!(
+            median_of(&[1_000_000, 1_010_000, 999_999_999_999]),
+            1_010_000
+        );
+        assert_eq!(median_of(&[1, 1_010_000, 1_020_000]), 1_010_000);
+    }
+
+    #[test]
+    fn median_handles_duplicates_even_rounds_and_empty() {
+        assert_eq!(median_of(&[7, 7, 7, 7]), 7);
+        assert_eq!(median_of(&[1, 2, 3, 4]), 2); // (2 + 3) / 2 rounded toward zero
+        assert_eq!(median_of(&[42]), 42);
+        assert_eq!(median_of(&[]), 0);
+    }
 
     #[test]
     fn midpoint_matches_naive_average_for_small_values() {
